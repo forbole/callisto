@@ -1,13 +1,16 @@
-FROM golang:1.23.8 AS builder
+FROM golang:1.24.1 AS builder
 WORKDIR /callisto
 COPY . ./
 RUN go mod download
 RUN go build -mod=readonly -buildvcs=false -o build/callisto ./cmd/callisto
+# realio-network v1.9 brings in CosmWasm, so the binary links libwasmvm dynamically.
+RUN cp "$(go list -m -f '{{.Dir}}' github.com/CosmWasm/wasmvm/v2)/internal/api/libwasmvm.$(uname -m).so" build/
 
 FROM golang
 RUN useradd -ms /bin/bash callisto
 WORKDIR /home/callisto
 COPY --from=builder /callisto/build/callisto /usr/local/bin/callisto
+COPY --from=builder /callisto/build/libwasmvm.*.so /usr/lib/
 COPY --chown=callisto:callisto testnet-genesis.json /home/callisto/.callisto/genesis.json
 COPY --chown=callisto:callisto start.sh /usr/local/bin/start
 ENTRYPOINT [ "start" ]
